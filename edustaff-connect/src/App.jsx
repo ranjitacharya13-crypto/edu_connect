@@ -197,7 +197,7 @@ function Info({ label, value }) {
   return <div className="rounded-2xl border bg-white p-4"><p className="text-xs font-black uppercase text-slate-500">{label}</p><p className="mt-1 font-bold">{value}</p></div>
 }
 
-function TeamManagement({ teachers }) {
+export function TeamManagement({ teachers }) {
   const [teams, setTeams] = useState(() => {
     try { return JSON.parse(localStorage.getItem('edustaff_teams') || '[]') } catch { return [] }
   })
@@ -484,6 +484,7 @@ function Dashboard({ user, onLogout }) {
   </>
   else if (activeTab === 'Upload') content = <StudentUpload user={user} customFields={customFields} onSuccess={(kind) => { if (kind === 'teacher') { loadAdmin().catch(() => {}); showToast('Teacher accounts updated') } else { loadContacts(); showToast('Student added') } }} />
   else if (activeTab === 'Settings' && user.role === 'admin') content = <AdminPanel metrics={metrics} teachers={teachers} onDeleteTeacher={removeTeacher} />
+  else if (activeTab === 'Teams' && user.role === 'admin') content = <TeamManagement teachers={teachers} />
   else if (activeTab === 'Calls') content = <CallsSection calls={calls} summary={callSummary} user={user}
     onSetStatus={resolveCall} onAddNote={addCallNote} onSetNoteInterest={setCallNoteInterest} onDelete={removeCall} busyId={busyCallId} loading={callsLoading} />
   else content = <Placeholder icon={Settings} title={activeTab} />
@@ -504,7 +505,7 @@ function Dashboard({ user, onLogout }) {
       {subtitle && <p className="mb-6 mt-1 text-sm font-bold text-slate-500">{subtitle}</p>}
       {content}
     </section>
-    <BottomNav activeTab={activeTab} onTabChange={setActiveTab} />
+    <BottomNav activeTab={activeTab} onTabChange={setActiveTab} user={user} />
     {showUpload && createPortal(<div className="student-upload-overlay fixed inset-0 z-[45] flex items-start justify-center overflow-y-auto bg-slate-950/55 p-3 sm:items-center sm:p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowUpload(false) }}>
       <StudentUpload isModal user={user} customFields={customFields} onCancel={() => setShowUpload(false)} onSuccess={(kind) => { setShowUpload(false); if (kind === 'teacher') loadAdmin().catch(() => {}); else loadContacts(); }} />
     </div>, document.body)}

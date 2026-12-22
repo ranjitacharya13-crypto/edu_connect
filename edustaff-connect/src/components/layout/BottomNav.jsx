@@ -1,10 +1,11 @@
 import * as Icons from 'lucide-react'
 import { navItems } from '../../services/data'
 
-export default function BottomNav({ activeTab, onTabChange }) {
+export default function BottomNav({ activeTab, onTabChange, user }) {
+  const items = user?.role === 'admin' ? [...navItems, { icon: 'UsersRound', label: 'Teams' }] : navItems
   return (
     <nav className="bottom-nav fixed inset-x-2 bottom-2 z-40 mx-auto grid w-[calc(100%-1rem)] max-w-md grid-cols-4 gap-1 rounded-2xl border border-slate-200/70 bg-white/75 p-1 shadow-glass backdrop-blur-2xl lg:hidden">
-      {navItems.map(({ icon, label }) => {
+      {items.map(({ icon, label }) => {
         const Icon = Icons[icon]
         return (
           <button
