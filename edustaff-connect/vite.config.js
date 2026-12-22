@@ -57,7 +57,7 @@ export default defineConfig(({ mode }) => {
       },
     }],
     server: {
-      allowedHosts: ['.ngrok-free.dev'],
+      allowedHosts: ['.ngrok-free.dev', '.trycloudflare.com'],
       proxy: {
         '/api': 'http://localhost:5000',
       },
