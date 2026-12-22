@@ -197,6 +197,44 @@ function Info({ label, value }) {
   return <div className="rounded-2xl border bg-white p-4"><p className="text-xs font-black uppercase text-slate-500">{label}</p><p className="mt-1 font-bold">{value}</p></div>
 }
 
+function TeamManagement({ teachers }) {
+  const [teams, setTeams] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('edustaff_teams') || '[]') } catch { return [] }
+  })
+  const [form, setForm] = useState({ name: '', branch: '', headId: '', staffIds: [] })
+
+  function updateForm(key, value) { setForm((current) => ({ ...current, [key]: value })) }
+  function toggleStaff(id) {
+    setForm((current) => ({ ...current, staffIds: current.staffIds.includes(id) ? current.staffIds.filter((item) => item !== id) : [...current.staffIds, id] }))
+  }
+  function createTeam(event) {
+    event.preventDefault()
+    if (!form.name.trim() || !form.branch.trim() || !form.headId) return
+    const team = { id: crypto.randomUUID(), name: form.name.trim(), branch: form.branch.trim(), headId: form.headId, staffIds: form.staffIds, createdAt: new Date().toISOString() }
+    const next = [...teams, team]
+    setTeams(next)
+    localStorage.setItem('edustaff_teams', JSON.stringify(next))
+    setForm({ name: '', branch: '', headId: '', staffIds: [] })
+  }
+  function removeTeam(id) {
+    const next = teams.filter((team) => team.id !== id)
+    setTeams(next)
+    localStorage.setItem('edustaff_teams', JSON.stringify(next))
+  }
+  const teacherName = (id) => teachers.find((teacher) => teacher.id === id)?.name || 'Unknown staff'
+  return <section className="glass-panel rounded-3xl border p-5">
+    <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-black uppercase text-blue-700">Super Admin</p><h2 className="text-xl font-black">Create teams</h2><p className="mt-1 text-sm font-bold text-slate-500">Create a team, assign its head, and add branch staff.</p></div><UserPlus className="text-blue-700" /></div>
+    <form onSubmit={createTeam} className="mt-5 grid gap-3 sm:grid-cols-2">
+      <input required value={form.name} onChange={(event) => updateForm('name', event.target.value)} placeholder="Team name" className="h-11 rounded-xl border bg-white px-3 text-sm font-bold outline-none focus:border-blue-500" />
+      <input required value={form.branch} onChange={(event) => updateForm('branch', event.target.value)} placeholder="Branch name" className="h-11 rounded-xl border bg-white px-3 text-sm font-bold outline-none focus:border-blue-500" />
+      <select required value={form.headId} onChange={(event) => updateForm('headId', event.target.value)} className="h-11 rounded-xl border bg-white px-3 text-sm font-bold outline-none focus:border-blue-500"><option value="">Select team head</option>{teachers.map((teacher) => <option key={teacher.id} value={teacher.id}>{teacher.name}</option>)}</select>
+      <div className="rounded-xl border bg-white p-3"><p className="mb-2 text-xs font-black uppercase text-slate-500">Branch staff</p><div className="grid max-h-28 gap-2 overflow-y-auto">{teachers.map((teacher) => <label key={teacher.id} className="flex items-center gap-2 text-sm font-bold"><input type="checkbox" checked={form.staffIds.includes(teacher.id)} onChange={() => toggleStaff(teacher.id)} />{teacher.name}</label>)}</div></div>
+      <button className="sm:col-span-2 rounded-xl bg-blue-700 px-4 py-3 text-sm font-black text-white">Create team</button>
+    </form>
+    <div className="mt-5 grid gap-3">{teams.map((team) => <article key={team.id} className="rounded-2xl border bg-white/70 p-4"><div className="flex items-start justify-between gap-3"><div><h3 className="font-black">{team.name}</h3><p className="text-sm font-bold text-slate-500">{team.branch} · Head: {teacherName(team.headId)}</p><p className="mt-2 text-xs font-bold text-slate-500">Staff: {team.staffIds.length ? team.staffIds.map(teacherName).join(', ') : 'No additional staff'}</p></div><button type="button" onClick={() => removeTeam(team.id)} className="rounded-lg bg-red-600 px-3 py-2 text-xs font-black text-white">Remove</button></div></article>)}{!teams.length && <p className="text-sm font-bold text-slate-500">No teams created yet.</p>}</div>
+  </section>
+}
+
 function AdminPanel({ metrics, teachers, onDeleteTeacher }) {
   return <div className="space-y-6">
     <div className="grid gap-4 sm:grid-cols-2">
@@ -213,6 +251,7 @@ function AdminPanel({ metrics, teachers, onDeleteTeacher }) {
         {!teachers.length && <p className="text-sm text-slate-500">No teacher accounts yet.</p>}
       </div>
     </div>
+    <TeamManagement teachers={teachers} />
     <DatabaseManagement />
   </div>
 }
