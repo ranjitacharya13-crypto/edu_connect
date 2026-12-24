@@ -198,30 +198,39 @@ function Info({ label, value }) {
 }
 
 export function TeamManagement({ teachers }) {
-  const [teams, setTeams] = useState(() => {
-    try { return JSON.parse(localStorage.getItem('edustaff_teams') || '[]') } catch { return [] }
-  })
+  const [teams, setTeams] = useState([])
+  const [contacts, setContacts] = useState([])
+  const [teamColumns, setTeamColumns] = useState(() => { try { return JSON.parse(localStorage.getItem('edustaff_team_columns') || '[]') } catch { return [] } })
+  const [addingColumn, setAddingColumn] = useState(false)
+  const [newColumn, setNewColumn] = useState('')
+  const [showColumnManager, setShowColumnManager] = useState(false)
+  const [selectedTeacher, setSelectedTeacher] = useState(null)
+  const [changingHead, setChangingHead] = useState(false)
+  const [newHeadId, setNewHeadId] = useState('')
+  useEffect(() => { adminApi.teams().then(setTeams).catch(() => {}) }, [])
+  useEffect(() => { contactsApi.list({ page: 1, pageSize: 1000 }).then((result) => setContacts(result.contacts || [])).catch(() => {}) }, [])
   const [form, setForm] = useState({ name: '', branch: '', headId: '', staffIds: [] })
 
   function updateForm(key, value) { setForm((current) => ({ ...current, [key]: value })) }
   function toggleStaff(id) {
     setForm((current) => ({ ...current, staffIds: current.staffIds.includes(id) ? current.staffIds.filter((item) => item !== id) : [...current.staffIds, id] }))
   }
-  function createTeam(event) {
+  async function createTeam(event) {
     event.preventDefault()
     if (!form.name.trim() || !form.branch.trim() || !form.headId) return
-    const team = { id: crypto.randomUUID(), name: form.name.trim(), branch: form.branch.trim(), headId: form.headId, staffIds: form.staffIds, createdAt: new Date().toISOString() }
-    const next = [...teams, team]
-    setTeams(next)
-    localStorage.setItem('edustaff_teams', JSON.stringify(next))
-    setForm({ name: '', branch: '', headId: '', staffIds: [] })
+    try {
+      const team = await adminApi.createTeam({ name: form.name, branch: form.branch, headId: form.headId, staffIds: form.staffIds })
+      setTeams((current) => [team, ...current])
+      setForm({ name: '', branch: '', headId: '', staffIds: [] })
+    } catch (error) { window.alert(error.response?.data?.message || 'Could not create team') }
   }
   function removeTeam(id) {
     const next = teams.filter((team) => team.id !== id)
     setTeams(next)
-    localStorage.setItem('edustaff_teams', JSON.stringify(next))
   }
-  const teacherName = (id) => teachers.find((teacher) => teacher.id === id)?.name || 'Unknown staff'
+  const teacherName = (person) => person?.name || teachers.find((teacher) => teacher.id === person || teacher._id === person)?.name || 'Unknown staff'
+  const assignedCount = (person) => contacts.filter((contact) => String(contact.assignedTo?._id || contact.assignedTo?.id || contact.assignedTo || '') === String(person?._id || person?.id || person)).length
+  function addTeamColumn() { const name = newColumn.trim(); if (!name || teamColumns.includes(name)) return; const next = [...teamColumns, name]; setTeamColumns(next); localStorage.setItem('edustaff_team_columns', JSON.stringify(next)); setNewColumn(''); setAddingColumn(false) }
   return <section className="glass-panel rounded-3xl border p-5">
     <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-black uppercase text-blue-700">Super Admin</p><h2 className="text-xl font-black">Create teams</h2><p className="mt-1 text-sm font-bold text-slate-500">Create a team, assign its head, and add branch staff.</p></div><UserPlus className="text-blue-700" /></div>
     <form onSubmit={createTeam} className="mt-5 grid gap-3 sm:grid-cols-2">
@@ -231,7 +240,21 @@ export function TeamManagement({ teachers }) {
       <div className="rounded-xl border bg-white p-3"><p className="mb-2 text-xs font-black uppercase text-slate-500">Branch staff</p><div className="grid max-h-28 gap-2 overflow-y-auto">{teachers.map((teacher) => <label key={teacher.id} className="flex items-center gap-2 text-sm font-bold"><input type="checkbox" checked={form.staffIds.includes(teacher.id)} onChange={() => toggleStaff(teacher.id)} />{teacher.name}</label>)}</div></div>
       <button className="sm:col-span-2 rounded-xl bg-blue-700 px-4 py-3 text-sm font-black text-white">Create team</button>
     </form>
-    <div className="mt-5 grid gap-3">{teams.map((team) => <article key={team.id} className="rounded-2xl border bg-white/70 p-4"><div className="flex items-start justify-between gap-3"><div><h3 className="font-black">{team.name}</h3><p className="text-sm font-bold text-slate-500">{team.branch} · Head: {teacherName(team.headId)}</p><p className="mt-2 text-xs font-bold text-slate-500">Staff: {team.staffIds.length ? team.staffIds.map(teacherName).join(', ') : 'No additional staff'}</p></div><button type="button" onClick={() => removeTeam(team.id)} className="rounded-lg bg-red-600 px-3 py-2 text-xs font-black text-white">Remove</button></div></article>)}{!teams.length && <p className="text-sm font-bold text-slate-500">No teams created yet.</p>}</div>
+    <div className="mt-5 overflow-x-auto rounded-2xl border bg-white/70"><table className="w-full min-w-[720px] text-left text-sm"><thead className="bg-blue-50 text-xs font-black uppercase text-slate-600"><tr><th className="p-3">Teacher</th><th className="p-3">Role</th><th className="p-3">Branch</th><th className="p-3">Assigned students</th><th className="p-3">Team</th>{teamColumns.map((column) => <th key={column} className="p-3">{column}</th>)}<th className="p-3"><button type="button" onClick={() => setShowColumnManager(true)} className="rounded-lg bg-blue-700 px-2 py-1 text-[10px] font-black text-white normal-case">+ Add Column</button></th></tr></thead><tbody className="divide-y">{teams.flatMap((team) => [team.head, ...(team.staff || [])].filter(Boolean).map((person, index) => <tr key={`${team.id || team._id}-${person._id || person.id}`} onClick={() => setSelectedTeacher({ person, team, isHead: index === 0 })} className="cursor-pointer hover:bg-blue-50"><td className="p-3 font-black text-blue-700 underline-offset-2 hover:underline">{person.name}</td><td className="p-3">{index === 0 ? <span className="rounded-full bg-blue-100 px-2 py-1 text-xs font-black text-blue-700">Team head</span> : <span className="rounded-full bg-slate-100 px-2 py-1 text-xs font-black text-slate-700">Staff</span>}</td><td className="p-3">{team.branch}</td><td className="p-3 font-black">{assignedCount(person)}</td><td className="p-3">{team.name}</td>{teamColumns.map((column) => <td key={column} className="p-3 text-slate-400">—</td>)}<td /></tr>))}</tbody></table>{!teams.length && <p className="p-5 text-sm font-bold text-slate-500">No teams created yet.</p>}</div>
+    {selectedTeacher && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-4"><div className="w-full max-w-lg rounded-3xl border bg-slate-50 p-5 shadow-2xl"><div className="flex items-start justify-between"><div><p className="text-xs font-black uppercase text-blue-700">{selectedTeacher.isHead ? 'Team head' : 'Assigned staff'}</p><h2 className="text-xl font-black">{selectedTeacher.person.name}</h2><p className="text-sm font-bold text-slate-500">{selectedTeacher.team.name} · {selectedTeacher.team.branch}</p></div><button type="button" onClick={() => setSelectedTeacher(null)} className="text-xl">×</button></div><div className="mt-4 rounded-2xl border bg-white p-4"><p className="text-xs font-black uppercase text-slate-500">Assigned teachers</p><p className="mt-2 text-sm font-bold">Head: {teacherName(selectedTeacher.team.head)}</p><p className="mt-1 text-sm font-bold text-slate-500">Staff: {selectedTeacher.team.staff?.map((person) => person.name).join(', ') || 'No staff assigned'}</p></div><div className="mt-3 rounded-2xl border bg-white p-4"><p className="text-xs font-black uppercase text-slate-500">Change team head</p>{changingHead ? <div className="mt-2 flex gap-2"><select value={newHeadId} onChange={(event) => setNewHeadId(event.target.value)} className="h-10 flex-1 rounded-xl border px-2 text-sm font-bold"><option value="">Select teacher</option>{teachers.map((teacher) => <option key={teacher.id} value={teacher.id}>{teacher.name}</option>)}</select><button type="button" onClick={async () => { if (!newHeadId) return; const staffIds = [selectedTeacher.team.head?._id, ...(selectedTeacher.team.staff || []).map((person) => person._id)].filter(Boolean).filter((id) => id !== newHeadId); await adminApi.updateTeam(selectedTeacher.team._id || selectedTeacher.team.id, { name: selectedTeacher.team.name, branch: selectedTeacher.team.branch, headId: newHeadId, staffIds }); const refreshed = await adminApi.teams(); setTeams(refreshed); setSelectedTeacher(null) }} className="rounded-xl bg-blue-700 px-3 text-xs font-black text-white">Save</button></div> : <button type="button" onClick={() => setChangingHead(true)} className="mt-2 rounded-xl border border-blue-200 px-3 py-2 text-xs font-black text-blue-700">Change team head</button>}</div><div className="mt-3 rounded-2xl border bg-white p-4"><p className="text-xs font-black uppercase text-slate-500">Assigned students ({assignedCount(selectedTeacher.person)})</p><div className="mt-3 max-h-56 space-y-2 overflow-y-auto">{contacts.filter((contact) => String(contact.assignedTo?._id || contact.assignedTo?.id || contact.assignedTo || '') === String(selectedTeacher.person._id || selectedTeacher.person.id)).map((contact) => <div key={contact._id || contact.id} className="rounded-xl bg-slate-50 p-3"><p className="font-black">{contact.name || contact.studentName}</p><p className="text-xs font-bold text-slate-500">{contact.phone || contact.parentGuardianPhone || 'No phone'}</p></div>)}{assignedCount(selectedTeacher.person) === 0 && <p className="text-sm font-bold text-slate-500">No students assigned yet.</p>}</div></div><button type="button" onClick={() => setSelectedTeacher(null)} className="mt-4 w-full rounded-xl bg-blue-700 px-4 py-3 font-black text-white">Close</button></div></div>}
+    {showColumnManager && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-4"><div className="w-full max-w-lg rounded-3xl border bg-slate-50 p-5 shadow-2xl"><div className="flex items-start justify-between"><div><h2 className="text-xl font-black">Team columns</h2><p className="text-xs font-bold text-slate-500">Manage reusable team fields</p></div><button type="button" onClick={() => setShowColumnManager(false)} className="text-xl">×</button></div><div className="mt-4 space-y-2">{teamColumns.map((column) => <div key={column} className="flex items-center justify-between rounded-xl border bg-white p-3"><span className="font-black">{column}</span><button type="button" onClick={() => { const next = teamColumns.filter((item) => item !== column); setTeamColumns(next); localStorage.setItem('edustaff_team_columns', JSON.stringify(next)) }} className="rounded-lg bg-red-600 px-3 py-2 text-xs font-black text-white">Remove</button></div>)}</div><div className="mt-4 grid gap-3"><label className="text-xs font-black uppercase text-slate-600">Label<input value={newColumn} onChange={(event) => setNewColumn(event.target.value)} placeholder="e.g. Supervisor" className="mt-1 h-11 w-full rounded-xl border bg-white px-3 text-sm font-bold" /></label><label className="text-xs font-black uppercase text-slate-600">Field ID<input value={newColumn.toLowerCase().replace(/[^a-z0-9]+/g, '_')} readOnly className="mt-1 h-11 w-full rounded-xl border bg-slate-100 px-3 text-sm font-bold" /></label><label className="text-xs font-black uppercase text-slate-600">Type<select className="mt-1 h-11 w-full rounded-xl border bg-white px-3 text-sm font-bold"><option>Short text</option><option>Dropdown</option><option>Number</option></select></label></div><div className="mt-5 flex justify-end gap-2"><button type="button" onClick={() => setShowColumnManager(false)} className="rounded-xl px-4 py-3 font-black text-slate-600">Cancel</button><button type="button" onClick={addTeamColumn} className="rounded-xl bg-blue-700 px-4 py-3 font-black text-white">Save column</button></div></div></div>}
+    <div className="mt-5 grid gap-3">{teams.map((team) => <article key={team.id || team._id} className="rounded-2xl border bg-white/70 p-4"><div className="flex items-start justify-between gap-3"><div><h3 className="font-black">{team.name}</h3><p className="text-sm font-bold text-slate-500">{team.branch} · Head: {teacherName(team.head || team.headId)}</p><p className="mt-2 text-xs font-bold text-slate-500">Staff: {team.staff?.length ? team.staff.map(teacherName).join(', ') : 'No additional staff'}</p></div><button type="button" onClick={() => removeTeam(team.id || team._id)} className="rounded-lg bg-red-600 px-3 py-2 text-xs font-black text-white">Remove</button></div></article>)}</div>
+  </section>
+}
+
+function AssignedTeacherSection({ user }) {
+  const [teams, setTeams] = useState([])
+  useEffect(() => { adminApi.teams().then(setTeams).catch(() => {}) }, [])
+  const team = teams[0]
+  return <section className="glass-panel rounded-3xl border p-5">
+    <p className="text-xs font-black uppercase text-blue-700">Assigned teacher</p>
+    <h2 className="mt-1 text-xl font-black">{user.name || user.username}</h2>
+    {team ? <div className="mt-4 grid gap-3 sm:grid-cols-2"><div className="rounded-2xl border bg-white/70 p-4"><p className="text-xs font-black uppercase text-slate-500">Team</p><p className="mt-1 font-black">{team.name}</p></div><div className="rounded-2xl border bg-white/70 p-4"><p className="text-xs font-black uppercase text-slate-500">Branch</p><p className="mt-1 font-black">{team.branch}</p></div><div className="rounded-2xl border bg-white/70 p-4 sm:col-span-2"><p className="text-xs font-black uppercase text-slate-500">Team head and staff</p><p className="mt-1 font-bold">Head: {team.head?.name || 'Not assigned'}</p><p className="mt-1 text-sm font-bold text-slate-500">Staff: {team.staff?.map((person) => person.name).join(', ') || 'No staff assigned'}</p></div></div> : <p className="mt-4 text-sm font-bold text-slate-500">No team has been assigned yet.</p>}
   </section>
 }
 
@@ -485,6 +508,7 @@ function Dashboard({ user, onLogout }) {
   else if (activeTab === 'Upload') content = <StudentUpload user={user} customFields={customFields} onSuccess={(kind) => { if (kind === 'teacher') { loadAdmin().catch(() => {}); showToast('Teacher accounts updated') } else { loadContacts(); showToast('Student added') } }} />
   else if (activeTab === 'Settings' && user.role === 'admin') content = <AdminPanel metrics={metrics} teachers={teachers} onDeleteTeacher={removeTeacher} />
   else if (activeTab === 'Teams' && user.role === 'admin') content = <TeamManagement teachers={teachers} />
+  else if (activeTab === 'Settings') content = <AssignedTeacherSection user={user} />
   else if (activeTab === 'Calls') content = <CallsSection calls={calls} summary={callSummary} user={user}
     onSetStatus={resolveCall} onAddNote={addCallNote} onSetNoteInterest={setCallNoteInterest} onDelete={removeCall} busyId={busyCallId} loading={callsLoading} />
   else content = <Placeholder icon={Settings} title={activeTab} />

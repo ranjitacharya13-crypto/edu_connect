@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Upload, UserPlus, FileText, AlertCircle, CheckCircle, Download, X } from 'lucide-react'
-import api from '../../services/api'
+import api, { customFieldsApi } from '../../services/api'
 import TeacherUpload from './TeacherUpload'
 import { STUDENT_ADMISSION_TYPES as ADMISSION_TYPE_OPTIONS, departmentsForAdmissionType } from '../../../shared/studentOptions.js'
 
@@ -19,10 +19,11 @@ function downloadStudentTemplate(fields = []) {
 }
 
 function CustomFieldInput({ field, value, onChange }) {
+  const [other, setOther] = useState(false)
   const common = { value: value ?? (field.type === 'boolean' ? false : ''), required: field.required, 'aria-required': field.required, onChange: (event) => onChange(field.type === 'boolean' ? event.target.checked : event.target.value), className: 'mt-1 h-11 w-full rounded-xl border border-slate-300/70 bg-white/65 px-4 text-sm font-bold outline-none' }
   if (field.type === 'boolean') return <label className="flex items-center gap-2 rounded-xl border bg-white/65 p-3 text-sm font-black"><input type="checkbox" required={field.required} aria-required={field.required} checked={Boolean(common.value)} onChange={common.onChange} className="size-4 accent-blue-700" />{field.label}{field.required ? ' *' : ''}</label>
   if (field.type === 'long_text') return <label className="block text-sm font-black text-slate-700">{field.label}{field.required ? ' *' : ''}<textarea {...common} rows={3} maxLength={5000} className="mt-1 w-full rounded-xl border border-slate-300/70 bg-white/65 px-4 py-3 text-sm font-bold outline-none" /></label>
-  if (['select', 'multi_select'].includes(field.type)) return <label className="block text-sm font-black text-slate-700">{field.label}{field.required ? ' *' : ''}<select {...common} multiple={field.type === 'multi_select'} value={value ?? (field.type === 'multi_select' ? [] : '')} onChange={(event) => onChange(field.type === 'multi_select' ? [...event.target.selectedOptions].map((option) => option.value) : event.target.value)}><option value="" disabled={field.type === 'multi_select'}>Select</option>{(field.options || []).map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
+  if (['select', 'multi_select'].includes(field.type)) return <label className="block text-sm font-black text-slate-700">{field.label}{field.required ? ' *' : ''}<select {...common} multiple={field.type === 'multi_select'} value={other ? '__other__' : (value ?? (field.type === 'multi_select' ? [] : ''))} onChange={(event) => { const next = event.target.value; if (field.key === 'school' && next === '__other__') { setOther(true); onChange(''); return } setOther(false); onChange(field.type === 'multi_select' ? [...event.target.selectedOptions].map((option) => option.value) : next) }}><option value="" disabled={field.type === 'multi_select'}>Select</option>{(field.options || []).map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}{field.key === 'school' && <option value="__other__">Others</option>}</select>{field.key === 'school' && other && <input autoFocus value={value ?? ''} onChange={(event) => onChange(event.target.value)} placeholder="Enter school name" className="mt-2 h-11 w-full rounded-xl border border-blue-300 bg-white px-4 text-sm font-bold outline-none" />}</label>
   return <label className="block text-sm font-black text-slate-700">{field.label}{field.required ? ' *' : ''}<input {...common} maxLength={field.type === 'text' ? 500 : undefined} type={field.type === 'number' ? 'number' : field.type === 'date' ? 'date' : field.type === 'email' ? 'email' : field.type === 'url' ? 'url' : field.type === 'phone' ? 'tel' : 'text'} placeholder={field.placeholder || ''} /></label>
 }
 
@@ -86,6 +87,11 @@ export default function StudentUpload({ onSuccess, onCancel, user, customFields 
     setSuccessMessage('')
 
     try {
+      const schoolField = customFields.find((field) => field.key === 'school')
+      const schoolValue = formData.customFields?.school?.trim()
+      if (schoolField && schoolValue && !schoolField.options?.some((option) => option.value === schoolValue)) {
+        await customFieldsApi.update(schoolField._id, { options: [...(schoolField.options || []), { value: schoolValue, label: schoolValue }] })
+      }
       const response = await api.post('/uploads/manual', formData)
       setSuccessMessage('Student added successfully!')
       setFormData({

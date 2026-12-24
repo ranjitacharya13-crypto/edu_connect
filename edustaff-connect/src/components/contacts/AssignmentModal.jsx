@@ -8,6 +8,8 @@ export default function AssignmentModal({ count, teachers, onConfirm, onClose })
   async function submit(event) {
     event.preventDefault()
     if (!teacherId) { setError('Select a teacher to continue'); return }
+    const teacherName = teachers.find((teacher) => teacher.id === teacherId)?.name || 'the selected teacher'
+    if (!window.confirm(`Confirm assignment of ${count} student${count === 1 ? '' : 's'} to ${teacherName}?`)) return
     setSaving(true); setError('')
     try { await onConfirm(teacherId); onClose() } catch (requestError) { setError(requestError.response?.data?.message || 'Could not assign teacher') } finally { setSaving(false) }
   }

@@ -108,7 +108,11 @@ router.patch('/contacts/bulk-assignment', async (req, res) => {
   if (ids.some((id) => !mongoose.isValidObjectId(id))) return res.status(400).json({ message: 'One or more student IDs are invalid' })
   if (teacherId && (!mongoose.isValidObjectId(teacherId) || !(await User.exists({ _id: teacherId, role: 'teacher' })))) return res.status(400).json({ message: 'A valid teacher account is required' })
   const result = await Contact.updateMany({ _id: { $in: ids } }, { $set: { assignedTo: teacherId } })
-  res.json({ requested: ids.length, matched: result.matchedCount ?? result.n, modified: result.modifiedCount ?? result.nModified })
+  const matched = result.matchedCount ?? result.n ?? 0
+  const modified = result.modifiedCount ?? result.nModified ?? 0
+  await assertWriteAcknowledged(result, 'bulk contact assignment')
+  if (matched !== ids.length) return res.status(404).json({ message: `Only ${matched} of ${ids.length} selected students were found` })
+  res.json({ requested: ids.length, matched, modified, teacherId })
 })
 
 export default router

@@ -21,13 +21,9 @@ const apiUrl = new URL(apiBaseUrl)
 if (apiUrl.protocol !== 'https:' || !apiUrl.pathname.replace(/\/+$/, '').endsWith('/api')) {
   throw new Error('EXPO_PUBLIC_API_BASE_URL must be a public HTTPS URL ending in /api.')
 }
-const healthHeaders = apiUrl.hostname.toLowerCase().endsWith('.ngrok-free.dev')
-  ? { 'ngrok-skip-browser-warning': 'true' }
-  : {}
 let healthResponse
 try {
   healthResponse = await fetch(new URL(`${apiUrl.pathname}/health`, apiUrl.origin), {
-    headers: healthHeaders,
     signal: AbortSignal.timeout(15000),
   })
 } catch (error) {

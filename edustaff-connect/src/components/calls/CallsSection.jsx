@@ -33,6 +33,28 @@ const FILTERS = [
   { key: 'not_interested', label: 'Not interested' },
 ]
 
+function InterestTag({ value }) {
+  if (!value) return null
+  const interested = value === 'interested'
+  return <span className={`rounded-full px-2.5 py-1 text-[11px] font-black ${interested ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'}`}>{interested ? 'Interested' : 'Not interested'}</span>
+}
+
+function NotesTable({ notes }) {
+  return <div className="mt-3 overflow-x-auto rounded-xl border border-slate-200/70 bg-white/70">
+    <table className="w-full min-w-[520px] text-left text-xs">
+      <thead className="bg-slate-100/80 text-[10px] font-black uppercase tracking-wide text-slate-500">
+        <tr><th className="px-3 py-2">Date</th><th className="px-3 py-2">Type</th><th className="px-3 py-2">Message / note</th><th className="px-3 py-2">Tag</th></tr>
+      </thead>
+      <tbody>{notes.map((entry) => <tr key={entry._id} className="border-t border-slate-200/60">
+        <td className="whitespace-nowrap px-3 py-2 font-bold text-slate-500">{new Date(entry.createdAt).toLocaleString()}</td>
+        <td className="px-3 py-2 font-bold text-slate-600">{entry.type || 'note'}</td>
+        <td className="px-3 py-2 font-bold text-slate-700">{entry.summary || ''}</td>
+        <td className="px-3 py-2"><InterestTag value={entry.interest} /></td>
+      </tr>)}</tbody>
+    </table>
+  </div>
+}
+
 function StatusBadge({ status }) {
   const meta = callStatusMeta[status] || callStatusMeta.cancelled
   const Icon = statusIcons[meta.icon] || PhoneCall
@@ -89,6 +111,7 @@ function CallCard({ call, user, onSetStatus, onAddNote, onSetNoteInterest, onDel
           <div className="flex flex-wrap items-center gap-2">
             <p className="break-words font-black text-slate-950">{call.studentName || call.contactName || 'Student'}</p>
             <StatusBadge status={call.status} />
+            <InterestTag value={notes.find((entry) => entry.isFirstNoteForContact)?.interest} />
           </div>
           <p className="mt-0.5 text-xs font-bold text-slate-500">
             {call.grade ? `${call.grade} · ` : ''}{call.phone || 'No phone'} · {relativeTime(call.startedAt || call.createdAt)}
@@ -157,31 +180,13 @@ function CallCard({ call, user, onSetStatus, onAddNote, onSetNoteInterest, onDel
               {saving ? 'Saving…' : 'Save note'}
             </button>
           </form>
-          <div className="mt-2 flex flex-wrap items-center gap-2">
+          {notes.length === 0 && <div className="mt-2 flex flex-wrap items-center gap-2">
             <span className="text-xs font-black text-slate-500">Category:</span>
             <button type="button" onClick={() => { const next = interest === 'interested' ? '' : 'interested'; setInterest(next); if (next && !note.trim()) submitNote(undefined, next) }} className={`rounded-lg px-3 py-1.5 text-xs font-black ${interest === 'interested' ? 'bg-emerald-600 text-white' : 'bg-emerald-50 text-emerald-800'}`}>Interested</button>
             <button type="button" onClick={() => { const next = interest === 'not_interested' ? '' : 'not_interested'; setInterest(next); if (next && !note.trim()) submitNote(undefined, next) }} className={`rounded-lg px-3 py-1.5 text-xs font-black ${interest === 'not_interested' ? 'bg-red-600 text-white' : 'bg-red-50 text-red-800'}`}>Not interested</button>
-          </div>
+          </div>}
 
-          <div className="mt-3 space-y-2">
-            {notes.map((entry) => (
-              <div key={entry._id} className="rounded-xl border border-slate-200/60 bg-white/60 p-3">
-                <p className="whitespace-pre-wrap text-sm font-bold text-slate-700">{entry.summary}</p>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  <button type="button" disabled={saving} onClick={() => onSetNoteInterest(call, entry, 'interested')} className={`rounded-lg px-2.5 py-1.5 text-xs font-black ${entry.interest === 'interested' ? 'bg-emerald-600 text-white' : 'bg-emerald-50 text-emerald-800'}`}>Interested</button>
-                  <button type="button" disabled={saving} onClick={() => onSetNoteInterest(call, entry, 'not_interested')} className={`rounded-lg px-2.5 py-1.5 text-xs font-black ${entry.interest === 'not_interested' ? 'bg-red-600 text-white' : 'bg-red-50 text-red-800'}`}>Not interested</button>
-                </div>
-                <p className="mt-1.5 text-[11px] font-black uppercase tracking-wide text-slate-400">
-                  {entry.createdBy} · {new Date(entry.createdAt).toLocaleString()}
-                </p>
-              </div>
-            ))}
-            {!notes.length && (
-              <p className="py-2 text-center text-xs font-bold text-slate-400">
-                No notes on this call yet.
-              </p>
-            )}
-          </div>
+          {notes.length ? <NotesTable notes={notes} /> : <p className="py-2 text-center text-xs font-bold text-slate-400">No notes on this call yet.</p>}
         </div>
       )}
     </article>
@@ -196,9 +201,17 @@ export default function CallsSection({ calls, summary, user, onSetStatus, onAddN
     if (filter === 'unanswered') {
       return calls.filter((call) => ['missed', 'no-answer', 'busy', 'wrong-number'].includes(call.status))
     }
-    if (filter === 'interested' || filter === 'not_interested') return calls.filter((call) => call.notes?.some((note) => note.interest === filter))
+    if (filter === 'interested' || filter === 'not_interested') return calls.filter((call) => call.notes?.some((note) => note.isFirstNoteForContact && note.interest === filter))
     return calls.filter((call) => call.status === filter)
   }, [calls, filter])
+
+  const prioritized = useMemo(() => [...visible].sort((a, b) => {
+    const priority = (call) => {
+      const interest = call.notes?.find((note) => note.isFirstNoteForContact)?.interest
+      return interest === 'interested' ? 0 : interest === 'not_interested' ? 2 : 1
+    }
+    return priority(a) - priority(b)
+  }), [visible])
 
   return (
     <div className="space-y-6">
@@ -230,7 +243,7 @@ export default function CallsSection({ calls, summary, user, onSetStatus, onAddN
       </div>
 
       <div className="space-y-3">
-        {visible.map((call) => (
+        {prioritized.map((call) => (
           <CallCard
             key={call._id}
             call={call}

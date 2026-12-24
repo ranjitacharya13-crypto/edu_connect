@@ -44,12 +44,31 @@ function serializeCall(call, notes = []) {
   }
 }
 
+function firstNoteIdsByContact(notes) {
+  const seenContacts = new Set()
+  return new Set([...notes].sort((a, b) => {
+    const time = new Date(a.createdAt) - new Date(b.createdAt)
+    return time || String(a._id).localeCompare(String(b._id))
+  }).filter((note) => {
+    const contactId = String(note.contact || '')
+    if (!contactId || seenContacts.has(contactId)) return false
+    seenContacts.add(contactId)
+    return true
+  }).map((note) => String(note._id)))
+}
+
+function serializeNote(note, firstNoteIds) {
+  const value = note.toObject ? note.toObject() : { ...note }
+  return { ...value, isFirstNoteForContact: firstNoteIds.has(String(value._id)) }
+}
+
 /** Attach every note belonging to the supplied calls in one round trip. */
 async function withNotes(calls) {
   if (!calls.length) return []
   const notes = await Activity
     .find({ call: { $in: calls.map((call) => call._id) } })
     .sort({ createdAt: -1 })
+  const firstNoteIds = firstNoteIdsByContact(notes)
 
   const grouped = new Map()
   for (const note of notes) {
@@ -58,7 +77,11 @@ async function withNotes(calls) {
     grouped.get(key).push(note)
   }
 
-  return calls.map((call) => serializeCall(call, grouped.get(String(call._id)) || []))
+  return calls.map((call) => {
+    const value = serializeCall(call, grouped.get(String(call._id)) || [])
+    value.notes = value.notes.map((note) => serializeNote(note, firstNoteIds))
+    return value
+  })
 }
 
 /**
@@ -145,8 +168,9 @@ router.get('/:id/notes', async (req, res) => {
   const call = await Call.findOne(access)
   if (!call) return res.status(404).json({ message: 'Call not found' })
 
-  const notes = await Activity.find({ call: call._id }).sort({ createdAt: -1 })
-  res.json(notes)
+  const notes = await Activity.find({ contact: call.contact }).sort({ createdAt: -1 })
+  const firstNoteIds = firstNoteIdsByContact(notes)
+  res.json(notes.filter((note) => String(note.call) === String(call._id)).map((note) => serializeNote(note, firstNoteIds)))
 })
 
 /**
@@ -154,11 +178,11 @@ router.get('/:id/notes', async (req, res) => {
  */
 router.post('/:id/notes', async (req, res) => {
   const summary = req.body.summary?.trim()
-  const interest = req.body.interest || ''
+  const requestedInterest = req.body.interest || ''
   if (!summary) {
     return res.status(400).json({ message: 'Note text is required' })
   }
-  if (!['', 'interested', 'not_interested'].includes(interest)) {
+  if (!['', 'interested', 'not_interested'].includes(requestedInterest)) {
     return res.status(400).json({ message: 'Interest must be interested or not_interested' })
   }
 
@@ -167,6 +191,8 @@ router.post('/:id/notes', async (req, res) => {
   if (!call) return res.status(404).json({ message: 'Call not found' })
 
   const contactName = call.studentName || call.contactName || 'General'
+  const [firstExistingNote] = await Activity.find({ contact: call.contact, type: 'note' }).sort({ createdAt: 1, _id: 1 }).limit(1)
+  const interest = firstExistingNote ? '' : requestedInterest
   const note = await Activity.create({
     contact: call.contact,
     call: call._id,
@@ -198,12 +224,17 @@ router.patch('/:id/notes/:noteId', async (req, res) => {
   const access = await callAccessQuery(req, req.params.id)
   const call = await Call.findOne(access)
   if (!call) return res.status(404).json({ message: 'Call not found' })
+  const existingNote = await Activity.findOne({ _id: req.params.noteId, call: call._id, type: 'note' })
+  if (!existingNote) return res.status(404).json({ message: 'Call note not found' })
+  const [firstNote] = await Activity.find({ contact: existingNote.contact, type: 'note' }).sort({ createdAt: 1, _id: 1 }).limit(1)
+  if (!firstNote || String(firstNote._id) !== String(existingNote._id)) {
+    return res.status(409).json({ message: 'Only the first note for a contact can be classified' })
+  }
   const note = await Activity.findOneAndUpdate(
     { _id: req.params.noteId, call: call._id, type: 'note' },
     { $set: { interest } },
     { new: true, runValidators: true },
   )
-  if (!note) return res.status(404).json({ message: 'Call note not found' })
   await verifyPersisted(Activity, note._id, 'call note update')
   res.json(note)
 })

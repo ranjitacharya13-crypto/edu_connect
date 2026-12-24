@@ -45,9 +45,6 @@ export async function api(path, { method = 'GET', body, file, token, query, resp
   }
 
   const headers = { Accept: 'application/json' }
-  if (base.hostname.toLowerCase().endsWith('.ngrok-free.dev')) {
-    headers['ngrok-skip-browser-warning'] = 'true'
-  }
   const sessionToken = token ?? await SecureStore.getItemAsync(TOKEN_KEY)
   if (sessionToken) headers.Authorization = `Bearer ${sessionToken}`
 

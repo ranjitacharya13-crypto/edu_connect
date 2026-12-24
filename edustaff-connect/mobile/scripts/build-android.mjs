@@ -32,15 +32,11 @@ if (
 }
 
 const healthUrl = new URL(`${apiUrl.pathname.replace(/\/+$/, '')}/health`, apiUrl.origin)
-const healthHeaders = {}
-if (apiUrl.hostname.toLowerCase().endsWith('.ngrok-free.dev')) {
-  healthHeaders['ngrok-skip-browser-warning'] = 'true'
-}
 let healthResponse
 try {
-  healthResponse = await fetch(healthUrl, { headers: healthHeaders, signal: AbortSignal.timeout(15000) })
+  healthResponse = await fetch(healthUrl, { signal: AbortSignal.timeout(15000) })
 } catch (error) {
-  throw new Error(`Could not reach the configured API health endpoint (${error.name === 'TimeoutError' ? 'timed out' : error.message}). Start the backend and ngrok, then verify ${healthUrl}.`)
+  throw new Error(`Could not reach the configured API health endpoint (${error.name === 'TimeoutError' ? 'timed out' : error.message}). Start the backend and Cloudflare Tunnel, then verify ${healthUrl}.`)
 }
 if (!healthResponse.ok) {
   throw new Error(`The configured API health endpoint returned HTTP ${healthResponse.status}. Refusing to build an APK for an unavailable or incorrect backend: ${healthUrl}.`)

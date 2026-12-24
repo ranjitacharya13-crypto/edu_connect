@@ -33,9 +33,6 @@ class ApiService {
 
   Future<Map<String, String>> _headers({bool auth = true}) async {
     final headers = <String, String>{'Accept': 'application/json'};
-    if (Uri.parse(baseUrl).host.endsWith('.ngrok-free.dev')) {
-      headers['ngrok-skip-browser-warning'] = 'true';
-    }
     if (auth) {
       final token = await readToken();
       if (token != null && token.isNotEmpty) headers['Authorization'] = 'Bearer $token';

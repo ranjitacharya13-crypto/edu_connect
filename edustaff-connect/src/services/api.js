@@ -6,18 +6,12 @@ const configuredApiUrl = (() => {
   if (!configuredApiBaseUrl) return null
   try { return new URL(configuredApiBaseUrl) } catch { return null }
 })()
-const isNgrokApi = false
-
 const api = axios.create({
   // Capacitor builds can point at the deployed HTTPS API while the browser
   // build keeps using the same-origin Vite proxy.
   baseURL: configuredApiBaseUrl?.replace(/\/+$/, '') || '/api',
   headers: {
     'Content-Type': 'application/json',
-    // Free ngrok endpoints show an HTML warning page to clients without this
-    // header. Native builds call the public API directly, so that page must not
-    // be mistaken for a successful JSON API response.
-    ...(isNgrokApi ? { 'ngrok-skip-browser-warning': 'true' } : {}),
   },
   timeout: 15000,
 })
@@ -65,6 +59,10 @@ export const adminApi = {
     api.patch(`/admin/contacts/${contactId}/assignment`, { teacherId }).then((r) => r.data),
   assignContacts: (contactIds, teacherId) =>
     api.patch('/admin/contacts/bulk-assignment', { contactIds, teacherId }).then((r) => r.data),
+  teams: () => api.get('/teams').then((r) => r.data),
+  createTeam: (data) => api.post('/teams', data).then((r) => r.data),
+  updateTeam: (id, data) => api.patch(`/teams/${id}`, data).then((r) => r.data),
+  assignTeamContacts: (id, contactIds, teacherId) => api.patch(`/teams/${id}/assign`, { contactIds, teacherId }).then((r) => r.data),
 }
 
 export const customFieldsApi = {

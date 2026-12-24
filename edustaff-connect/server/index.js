@@ -11,6 +11,7 @@ import authRouter from './routes/auth.js'
 import adminRouter from './routes/admin.js'
 import communicationsRouter from './routes/communications.js'
 import customFieldsRouter from './routes/customFields.js'
+import teamsRouter from './routes/teams.js'
 import { connectDatabase, databaseStatus, isDatabaseUnavailable } from './db.js'
 import { migrateAccounts } from './migrate.js'
 
@@ -42,9 +43,10 @@ app.use('/api/calls', callsRouter)
 app.use('/api/uploads', uploadsRouter)
 app.use('/api/communications', communicationsRouter)
 app.use('/api/custom-fields', customFieldsRouter)
+app.use('/api/teams', teamsRouter)
 
 // Serve the production web client from the same origin as the API when the
-// backend is exposed through ngrok. API routes above remain unchanged.
+// backend is exposed through a Cloudflare Tunnel. API routes above remain unchanged.
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const webDist = path.join(projectRoot, 'dist')
 app.use(express.static(webDist))
